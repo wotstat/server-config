@@ -1,0 +1,2 @@
+server 127.0.0.1:9101 max_fails=0;
+server 127.0.0.1:9100 backup max_fails=0;

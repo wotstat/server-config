@@ -1,6 +1,26 @@
 upstream event_saver {
-  server 127.0.0.1:9100 max_fails=1 fail_timeout=10s; # blue
-  server 127.0.0.1:9101 max_fails=1 fail_timeout=10s; # green
+  # Managed by event-saver/rerun-prod.sh. Never round-robin to a stopped container.
+  include /etc/nginx/snippets/event-saver-active.conf;
+  keepalive 16;
+  keepalive_timeout 2s;
+}
+
+# Deployment probe. Only this local Unix socket reports the selected port.
+server {
+  listen unix:/run/nginx-event-saver-health.sock;
+  server_name event-saver-health;
+  access_log off;
+  location = /api {
+    limit_except GET { deny all; }
+    proxy_pass http://event_saver;
+    proxy_next_upstream off;
+    proxy_connect_timeout 1s;
+    proxy_read_timeout 2s;
+    proxy_set_header Host wotstat.info;
+    proxy_hide_header X-Event-Upstream;
+    add_header X-Event-Upstream $upstream_addr;
+  }
+  location / { return 404; }
 }
 
 server {
@@ -12,6 +32,8 @@ server {
   real_ip_header CF-Connecting-IP;
   real_ip_recursive on;
 
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
   proxy_set_header Host $host;
   proxy_set_header X-Forwarded-Host $wotstat_meta_host;
   proxy_set_header X-Real-IP $remote_addr;
@@ -41,7 +63,9 @@ server {
 
   location ^~ /api {
     proxy_pass http://event_saver;
-    proxy_next_upstream error timeout non_idempotent;
+    # A connection failure before sending a POST can use the standby.
+    # Never replay a POST that may already have reached the application.
+    proxy_next_upstream error timeout;
     proxy_next_upstream_tries 2;
     proxy_connect_timeout 2s;
   }
@@ -69,6 +93,7 @@ server {
 
   # Vite assets имеют хеш в имени. Отсутствующий файл не превращается в HTML.
   location ^~ /assets/ {
+    include /etc/nginx/snippets/public-compression.conf;
     root /app/wotstat/analytics-frontend/shared;
     try_files $uri =404;
     add_header Cache-Control "public, max-age=31536000, immutable";
@@ -76,10 +101,13 @@ server {
 
   # Файлы из public/: favicon, robots.txt, sitemap.xml и прочая статика.
   location ~* \.(?:js|mjs|css|png|jpg|jpeg|gif|svg|ico|webp|avif|woff2?|ttf|otf|eot|map|txt|xml|json|webmanifest|pdf|wasm|mp4|webm|mp3|ogg)$ {
+    include /etc/nginx/snippets/public-compression.conf;
     try_files $uri =404;
   }
 
   location / {
+    gzip_vary on;
+    gzip_proxied any;
     proxy_pass http://127.0.0.1:9110;
     proxy_cache wotstat_meta;
     proxy_cache_use_stale off;

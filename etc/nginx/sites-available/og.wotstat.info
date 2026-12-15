@@ -8,6 +8,10 @@ server {
 
   location ~ ^/analytics/image\.(?:jpg|png)$ {
     proxy_pass http://127.0.0.1:9110;
+    # Long OG metadata headers must fit in the initial response buffer.
+    proxy_buffer_size 32k;
+    proxy_buffers 8 16k;
+    proxy_busy_buffers_size 64k;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Host $wotstat_meta_host;
     proxy_set_header X-Real-IP $remote_addr;

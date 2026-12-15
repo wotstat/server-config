@@ -4,7 +4,6 @@ server {
 
   proxy_cache wotstat_cache_main;
   proxy_cache_key "$scheme$request_method$host$request_uri";
-  # proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
   proxy_cache_background_update on;
   proxy_cache_lock on;
 
@@ -13,22 +12,31 @@ server {
     include /etc/nginx/snippets/query-cache.conf;
   }
 
+  # Fetch the current sitemap and robots rules independently of the page cache.
+  location ~ ^/(?:sitemap(?:-google)?\.xml|robots\.txt)$ {
+    include /etc/nginx/snippets/ru-wotstat-main-proxy.conf;
+    proxy_cache off;
+    proxy_set_header Accept-Encoding "";
+    proxy_set_header If-Modified-Since "";
+    proxy_set_header If-None-Match "";
+    proxy_set_header Range "";
+    proxy_set_header If-Range "";
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Expires;
+    add_header Cache-Control "public, max-age=300";
+
+    sub_filter_types text/xml application/xml text/plain;
+    sub_filter_once off;
+    sub_filter 'https://wotstat.info/' 'https://ru.wotstat.info/';
+  }
+
+  location ~ ^/assets/[^/]+\.(?:m?js|css)$ {
+    include /etc/nginx/snippets/ru-wotstat-main-proxy.conf;
+    include /etc/nginx/snippets/asset-compression.conf;
+  }
+
   location / {
-    proxy_pass https://wotstat_main_https$request_uri;
-    include /etc/nginx/snippets/main-failover.conf;
-    proxy_ssl_server_name on;
-    proxy_ssl_name wotstat.info;
-    proxy_method $request_method;
-    proxy_set_header Host wotstat.info;
-    proxy_set_header X-Forwarded-Host $host;
-    proxy_set_header CF-Connecting-IP $remote_addr;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-    proxy_read_timeout 120s;
-    proxy_send_timeout 120s;
-    add_header X-Cache-Status $upstream_cache_status always;
-    add_header X-Cache-Age $upstream_http_age always;
+    include /etc/nginx/snippets/ru-wotstat-main-proxy.conf;
   }
 
   listen 443 ssl; # managed by Certbot

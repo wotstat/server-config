@@ -1,9 +1,15 @@
 server {
   server_name ru.positions.wotstat.info;
 
+  include /etc/nginx/snippets/positions-cache.conf;
+
+  location ~ ^/_nuxt/[^/]+\.(?:m?js|css)$ {
+    include /etc/nginx/snippets/mtstat-positions-proxy.conf;
+    include /etc/nginx/snippets/asset-compression.conf;
+  }
+
   location / {
-    include /etc/nginx/snippets/positions-cache.conf;
-    proxy_pass https://wotstat_main_https$request_uri;
+    proxy_pass https://ru_positions_https$request_uri;
     include /etc/nginx/snippets/main-failover.conf;
     proxy_ssl_server_name on;
     proxy_ssl_name positions.wotstat.info;

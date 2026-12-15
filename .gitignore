@@ -1,3 +1,2 @@
-# Rendered per-server files; commit their templates instead.
-/etc/nginx-ru/conf.d/main-upstreams.conf
-/etc/nginx-ru/stream-conf.d/main-relay.conf
+# Managed by event-saver/rerun-prod.sh on main.
+/etc/nginx/snippets/event-saver-active.conf

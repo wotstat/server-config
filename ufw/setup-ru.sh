@@ -6,7 +6,7 @@ if [ "$#" -ne 1 ]; then
   exit 2
 fi
 
-# Validate before changing any firewall rule. Python is also used by configure-ru.py.
+# Validate before changing any firewall rule.
 ru_peer_ip=$(python3 - "$1" <<'PY'
 import ipaddress
 import sys

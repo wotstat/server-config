@@ -29,12 +29,14 @@ server {
   }
 
   location ^~ /_nuxt/ {
+    include /etc/nginx/snippets/public-compression.conf;
     root /app/positions/frontend/public;
     try_files $uri =404;
     add_header Cache-Control "public, max-age=31536000, immutable";
   }
 
   location / {
+    include /etc/nginx/snippets/public-compression.conf;
     root /app/positions/frontend/public;
     try_files $uri $uri/index.html /index.html;
     add_header Cache-Control "public, max-age=300, must-revalidate";

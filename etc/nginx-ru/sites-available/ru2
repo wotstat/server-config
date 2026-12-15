@@ -1,0 +1,85 @@
+# Enable only on RU2. Each zone renews its own certificate.
+server {
+  server_name ru2.wotstat.info;
+  include /etc/nginx/snippets/ru2-wotstat.conf;
+  include /etc/nginx/snippets/ru2-main.conf;
+}
+
+server {
+  server_name ru2.mtstat.info;
+  include /etc/nginx/snippets/ru2-mtstat.conf;
+  include /etc/nginx/snippets/ru2-main.conf;
+}
+
+server {
+  server_name ru2.positions.wotstat.info;
+  include /etc/nginx/snippets/ru2-wotstat.conf;
+  set $mirror_domain wotstat.info;
+  include /etc/nginx/snippets/ru2-positions.conf;
+}
+
+server {
+  server_name ru2.positions.mtstat.info;
+  include /etc/nginx/snippets/ru2-mtstat.conf;
+  set $mirror_domain mtstat.info;
+  include /etc/nginx/snippets/ru2-positions.conf;
+}
+
+server {
+  server_name ru2.static.wotstat.info ru2.widgets.wotstat.info ru2.cef-storage.wotstat.info;
+  include /etc/nginx/snippets/ru2-wotstat.conf;
+  include /etc/nginx/snippets/mirror-storage.conf;
+}
+
+server {
+  server_name ru2.static.mtstat.info ru2.widgets.mtstat.info ru2.cef-storage.mtstat.info;
+  include /etc/nginx/snippets/ru2-mtstat.conf;
+  include /etc/nginx/snippets/mirror-storage.conf;
+}
+
+server {
+  server_name ru2.db.wotstat.info;
+  listen 80;
+  include /etc/nginx/snippets/ru2-wotstat.conf;
+
+  location / {
+    set $wotstat_query_upstream_host db.wotstat.info;
+    include /etc/nginx/snippets/query-cache.conf;
+  }
+}
+
+server {
+  server_name ru2.db.mtstat.info;
+  listen 80;
+  include /etc/nginx/snippets/ru2-mtstat.conf;
+
+  location / {
+    set $wotstat_query_upstream_host db.wotstat.info;
+    include /etc/nginx/snippets/query-cache.conf;
+  }
+}
+
+server {
+  server_name ru2.install.wotstat.info ru2.og.wotstat.info ru2.realtime.wotstat.info
+              ru2.widgets-relay.wotstat.info ru2.widgets-remote.wotstat.info;
+  listen 80;
+  include /etc/nginx/snippets/ru2-wotstat.conf;
+  include /etc/nginx/snippets/mirror-services.conf;
+}
+
+server {
+  server_name ru2.install.mtstat.info ru2.og.mtstat.info ru2.realtime.mtstat.info
+              ru2.widgets-relay.mtstat.info ru2.widgets-remote.mtstat.info;
+  listen 80;
+  include /etc/nginx/snippets/ru2-mtstat.conf;
+  include /etc/nginx/snippets/mirror-services.conf;
+}
+
+server {
+  listen 80;
+  server_name ru2.wotstat.info ru2.positions.wotstat.info ru2.static.wotstat.info
+              ru2.widgets.wotstat.info ru2.cef-storage.wotstat.info
+              ru2.mtstat.info ru2.positions.mtstat.info ru2.static.mtstat.info
+              ru2.widgets.mtstat.info ru2.cef-storage.mtstat.info;
+  return 301 https://$host$request_uri;
+}

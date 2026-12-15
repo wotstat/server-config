@@ -1,4 +1,4 @@
-# Enable only on RU2, which serves the old shop hostname.
+# Redirect the shop hostname to its canonical address.
 server {
   listen 80;
   listen 443 ssl;
