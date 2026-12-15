@@ -1,0 +1,6 @@
+[Unit]
+Description=Rotate WotStat telemetry logs
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate -s /var/lib/logrotate/wotmon.status /etc/wotstat-monitoring/logrotate

@@ -113,6 +113,19 @@ async function originResponse(request) {
   })
 }
 
+// Same bounded policy labels as $mon_ttl in Nginx. Never send SQL or cache keys.
+function recordHit(request, env) {
+  try {
+    const ttl = request.headers.get(PREFIX + 'TTL')
+    const policy = ttl
+      ? (/^(5|10|30|60|300|600|3600|86400|2592000)$/.test(ttl) ? ttl : 'other')
+      : (request.headers.get(PREFIX + 'Until')?.startsWith('2100-') ? 'immutable' : 'until')
+    env.CACHE_HITS.writeDataPoint({ indexes: [policy] })
+  } catch (error) {
+    console.warn('Query cache metric unavailable', error.name)
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -134,7 +147,10 @@ export default {
 
         if (cached) {
           const expires = Number(cached.headers.get(EXPIRES))
-          if (expires > Math.floor(Date.now() / 1000)) return clientResponse(cached, 'HIT')
+          if (expires > Math.floor(Date.now() / 1000)) {
+            recordHit(request, env)
+            return clientResponse(cached, 'HIT')
+          }
           await cached.body?.cancel()
           await cache.delete(cacheKey)
         }

@@ -74,3 +74,28 @@ flowchart TD
 Для резервных доменов в зонах `wotstat.info` и `mtstat.info` Cloudflare обслуживает
 только DNS. Каждый RU независимо продлевает сертификаты через Certbot и DNS Cloudflare.
 Зона `wotstat-proxy.ru` делегирована REG.RU. Для неё Certbot на RU1 использует HTTP-01.
+
+## Мониторинг
+
+На всех трёх узлах [Vector](monitoring/vector.yaml) собирает метрики системы и Nginx.
+На main [HTTPS-вход](monitoring/ingest.conf) принимает пакеты только от этих узлов
+и пишет их в [Monitoring](monitoring/schema.sql). Grafana читает данные из ClickHouse.
+Дашборды [Infrastructure](https://grafana.wotstat.info/d/wotstat-infrastructure/)
+и [SQL Cache](https://grafana.wotstat.info/d/wotstat-sql-cache/) хранятся в репозитории `grafana`.
+
+Обычный HTTP-трафик агрегируется по 15 секунд. Для SQL сохраняются статусы кешей и UUID
+свежего ответа ClickHouse. Воронка учитывает только внешний вход, исключая внутренние
+переходы Nginx. При попадании в кеш [Worker](cloudflare/query-cache/worker.js) пишет
+категорию TTL в Analytics Engine. На main [сборщик](monitoring/cloudflare.sh) раз в минуту
+обновляет `Monitoring.CloudflareHits` с учётом семплирования и задержки событий.
+`SqlFunnel` сверяет UUID с завершёнными запросами из `system.query_log`. Пока запись
+не поступила, результат остаётся неподтверждённым.
+
+Конфиги [службы wotmon](monitoring/wotmon.service) лежат в `/etc/wotstat-monitoring`.
+Локальные `agent.json` (node, wan, password) и `hosts` задают имя узла, внешний интерфейс,
+учётные данные и прямой адрес main для `loki.wotstat.info` внутри службы.
+На main `agents.htpasswd` содержит хеши паролей агентов, `insert-key.conf` — ключ
+`wotmon` для INSERT в `Monitoring.Http` и `Monitoring.Metrics`. У [wotmon-cloudflare](monitoring/wotmon-cloudflare.service)
+два локальных файла curl. В `cloudflare.curl` — URL SQL API и токен Account Analytics Read
+с ограничением по IPv4 main, в `clickhouse.curl` — заголовки авторизации `wotmon_cf`
+с правом INSERT только в `Monitoring.CloudflareHits`.

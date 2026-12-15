@@ -1,0 +1,170 @@
+secret:
+  agent:
+    type: file
+    path: /etc/wotstat-monitoring/agent.json
+data_dir: /var/lib/wotmon
+sources:
+  http:
+    type: file
+    include: [/var/log/wotstat/http.json, /var/log/wotstat/http.json.1]
+    read_from: beginning
+    fingerprint:
+      strategy: device_and_inode
+  health:
+    type: file
+    include: [/var/log/wotstat/health.json, /var/log/wotstat/health.json.1]
+    read_from: beginning
+  probes:
+    type: exec
+    command: [/etc/wotstat-monitoring/probes.sh]
+    mode: scheduled
+    scheduled: {exec_interval_secs: 60}
+    include_stderr: false
+  host:
+    type: host_metrics
+    scrape_interval_secs: 15
+    collectors: [cpu, memory, load, host, network, filesystem, disk]
+    network:
+      devices:
+        includes: ["SECRET[agent.wan]"]
+    filesystem:
+      mountpoints:
+        includes: ["/", "/data", "/var/cache/nginx"]
+    disk:
+      devices:
+        excludes: ["loop*", "ram*", "/dev/loop*", "/dev/ram*"]
+  nginx:
+    type: nginx_metrics
+    endpoints: ["http://127.0.0.1:9189/status"]
+    scrape_interval_secs: 15
+  agent:
+    type: internal_metrics
+    scrape_interval_secs: 15
+
+transforms:
+  request:
+    type: remap
+    inputs: [http]
+    drop_on_error: true
+    source: |
+      . = object!(parse_json!(.message))
+      node = "SECRET[agent.node]"
+      .time = to_int!(.t)
+      del(.t)
+      .window = to_string(.time - mod(.time, 15))
+      .node = node
+      .requests = 1
+      .retries = del(.retry)
+      .timeouts = del(.timeout)
+      .duration_ms = to_int(round(to_float!(del(.seconds)) * 1000.0))
+      .slow = if .duration_ms >= 3000 && .code != 101 { 1 } else { 0 }
+      .source = node
+      if .route == "sql_origin" || .port == "8124" {
+        .source = "internal"
+      } else if node == "main" {
+        if .peer == "ru1" || .peer == "ru2" || .peer == "local" {
+          .source = "forwarded"
+        } else if .site == "wotstat.info" && .route == "sql" {
+          .source = "cloudflare"
+        }
+      }
+      del(.peer)
+      del(.port)
+      if .route != "sql" {
+        .ttl = ""
+        .qid = ""
+      }
+      if .cache == "HIT" || .parent == "HIT" { .qid = "" }
+      values = split(string!(del(.connect)), ", ")
+      .connect_ms = to_int(round((to_float(values[-1]) ?? -0.001) * 1000.0))
+      values = split(string!(del(.header)), ", ")
+      .header_ms = to_int(round((to_float(values[-1]) ?? -0.001) * 1000.0))
+      .connects = if .connect_ms < 0 { .connect_ms = 0; 0 } else { 1 }
+      .headers = if .header_ms < 0 { .header_ms = 0; 0 } else { 1 }
+      .detail = .route == "sql" || to_int!(.code) >= 500 || .code == 499 || .path == "relay" || .slow == 1 || .timeouts == 1
+      .class = to_string!(del(.code))
+      .ms5 = if .duration_ms <= 5 { 1 } else { 0 }
+      .ms10 = if .duration_ms <= 10 { 1 } else { 0 }
+      .ms25 = if .duration_ms <= 25 { 1 } else { 0 }
+      .ms50 = if .duration_ms <= 50 { 1 } else { 0 }
+      .ms100 = if .duration_ms <= 100 { 1 } else { 0 }
+      .ms200 = if .duration_ms <= 200 { 1 } else { 0 }
+      .ms400 = if .duration_ms <= 400 { 1 } else { 0 }
+      .ms800 = if .duration_ms <= 800 { 1 } else { 0 }
+      .ms1500 = if .duration_ms <= 1500 { 1 } else { 0 }
+      .ms3000 = if .duration_ms <= 3000 { 1 } else { 0 }
+      .ms10000 = if .duration_ms <= 10000 { 1 } else { 0 }
+  split:
+    type: route
+    reroute_unmatched: false
+    inputs: [request]
+    route:
+      detail: '.detail == true'
+      normal: '.detail == false'
+  rollup:
+    type: reduce
+    inputs: [split.normal]
+    group_by: [window, site, route, method, class, path, source, cache, parent, encoding]
+    expire_after_ms: 4000
+    end_every_period_ms: 18000
+    merge_strategies:
+      time: discard
+      id: discard
+  rows:
+    type: remap
+    inputs: [rollup, split.detail]
+    drop_on_error: true
+    source: |
+      if .detail != true { .time = to_int!(.window) }
+      del(.detail)
+      del(.window)
+      .code = to_int!(del(.class))
+      .histogram = [del(.ms5), del(.ms10), del(.ms25), del(.ms50), del(.ms100), del(.ms200), del(.ms400), del(.ms800), del(.ms1500), del(.ms3000), del(.ms10000)]
+  as_log:
+    type: metric_to_log
+    inputs: [host, nginx, agent]
+  gauges:
+    type: remap
+    inputs: [as_log]
+    drop_on_error: true
+    source: |
+      n = string!(.name)
+      if .namespace == "vector" && !includes(["component_errors_total", "buffer_byte_size", "buffer_events", "component_discarded_events_total", "uptime_seconds"], n) { abort }
+      label = .tags.mountpoint || .tags.device || .tags.component_id || ""
+      if n == "cpu_seconds_total" { label = join!([.tags.cpu, .tags.mode], "/") }
+      v = .gauge.value || .counter.value
+      if !is_float(v) && !is_integer(v) { abort }
+      . = {"time":to_unix_timestamp!(.timestamp), "node":"SECRET[agent.node]", "name":join!([.namespace, n], "_"), "label":label, "value":v}
+  extra:
+    type: remap
+    inputs: [health, probes]
+    drop_on_error: true
+    source: |
+      . = object!(parse_json!(.message))
+      .node = "SECRET[agent.node]"
+sinks:
+  traffic:
+    type: http
+    inputs: [rows]
+    uri: https://loki.wotstat.info/monitoring/v1/Http
+    method: post
+    auth: {strategy: basic, user: "SECRET[agent.node]", password: "SECRET[agent.password]"}
+    encoding: {codec: json}
+    framing: {method: newline_delimited}
+    compression: gzip
+    batch: {max_bytes: 2000000, timeout_secs: 15}
+    buffer: {type: disk, max_size: 536870912, when_full: block}
+    acknowledgements: {enabled: true}
+    healthcheck: {enabled: false}
+  telemetry:
+    type: http
+    inputs: [gauges, extra]
+    uri: https://loki.wotstat.info/monitoring/v1/Metrics
+    method: post
+    auth: {strategy: basic, user: "SECRET[agent.node]", password: "SECRET[agent.password]"}
+    encoding: {codec: json}
+    framing: {method: newline_delimited}
+    compression: gzip
+    batch: {max_bytes: 2000000, timeout_secs: 15}
+    buffer: {type: disk, max_size: 268435488, when_full: block}
+    healthcheck: {enabled: false}

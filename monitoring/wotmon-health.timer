@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample WotStat disk health and certificates
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

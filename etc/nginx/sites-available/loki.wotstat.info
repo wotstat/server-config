@@ -1,5 +1,6 @@
 server {
   server_name loki.wotstat.info;
+  include /etc/wotstat-monitoring/ingest.conf;
 
   location / {
     proxy_pass http://localhost:3100;

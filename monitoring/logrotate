@@ -1,0 +1,13 @@
+/var/log/wotstat/*.json {
+    hourly
+    maxsize 128M
+    rotate 4
+    missingok
+    notifempty
+    nocompress
+    create 0640 root wotmon
+    sharedscripts
+    postrotate
+        /usr/sbin/nginx -s reopen
+    endscript
+}

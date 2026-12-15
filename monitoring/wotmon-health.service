@@ -1,0 +1,14 @@
+[Unit]
+Description=WotStat hardware and certificate gauges
+
+[Service]
+Type=oneshot
+ExecStart=/etc/wotstat-monitoring/health.sh
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=180
+ProtectSystem=strict
+ReadWritePaths=/var/log/wotstat
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes

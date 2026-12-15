@@ -1,0 +1,19 @@
+[Unit]
+Description=Import SQL cache hits from Cloudflare Analytics Engine
+After=network-online.target clickhouse-server.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=wotmon-cloudflare
+RuntimeDirectory=wotmon-cloudflare
+LoadCredential=cloudflare:/etc/wotstat-monitoring/cloudflare.curl
+LoadCredential=clickhouse:/etc/wotstat-monitoring/clickhouse.curl
+ExecStart=/bin/sh /etc/wotstat-monitoring/cloudflare.sh
+TimeoutStartSec=50
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
