@@ -40,6 +40,25 @@ flowchart TD
 скрипт event-saver переключает Nginx между контейнерами blue (9100) и green (9101).
 В репозитории хранится только [образец файла с активным портом](etc/nginx/snippets/event-saver-active.conf.example).
 
+Публичный HTTP-доступ к ClickHouse идёт через [Nginx](etc/nginx/sites-available/db.wotstat.info).
+[UFW на main](ufw/setup.sh) разрешает TCP 8123 через loopback и с мостов Docker
+(`br-+`, источники `172.16.0.0/12`) на `172.17.0.1`. Нативный порт 9000
+остаётся открытым для внешних подключений WotInspector без ограничения по IP.
+
+### Docker и UFW
+
+На main Nginx обращается к опубликованным портам через localhost.
+Цепочка [DOCKER-USER](https://docs.docker.com/engine/network/firewall-iptables/)
+передаёт трафик с мостов `br-+` и `docker0` дальше по штатным правилам Docker.
+С остальных интерфейсов, включая VPN, новые подключения к этим мостам блокируются.
+При смене внешнего интерфейса правила менять не нужно.
+
+Вручную добавьте содержимое [ufw/docker.rules](ufw/docker.rules) в конец
+`/etc/ufw/after.rules` (IPv4) и `/etc/ufw/after6.rules` (IPv6) после последнего `COMMIT`.
+При обновлении замените ранее добавленный блок.
+Проверяйте правила и счётчики через `iptables -nvL DOCKER-USER` и
+`ip6tables -nvL DOCKER-USER`. В `ufw status` этот блок не отображается.
+
 ## RU1 и RU2
 
 [Общая конфигурация Nginx](etc/nginx-ru) обслуживает `ru.wotstat.info`, `mtstat.info`

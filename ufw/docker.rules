@@ -1,0 +1,9 @@
+# На main добавьте этот блок в конец /etc/ufw/after.rules и /etc/ufw/after6.rules.
+# Запрещает внешние подключения в обход UFW
+*filter
+:DOCKER-USER - [0:0]
+-A DOCKER-USER -i br-+ -j RETURN
+-A DOCKER-USER -i docker0 -j RETURN
+-A DOCKER-USER -o br-+ -m conntrack --ctstate NEW -j DROP
+-A DOCKER-USER -o docker0 -m conntrack --ctstate NEW -j DROP
+COMMIT
