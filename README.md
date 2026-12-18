@@ -42,8 +42,8 @@ flowchart TD
 
 Публичный HTTP-доступ к ClickHouse идёт через [Nginx](etc/nginx/sites-available/db.wotstat.info).
 [UFW на main](ufw/setup.sh) разрешает TCP 8123 через loopback и с мостов Docker
-(`br-+`, источники `172.16.0.0/12`) на `172.17.0.1`. Нативный порт 9000
-остаётся открытым для внешних подключений WotInspector без ограничения по IP.
+(`br-+`, источники `172.16.0.0/12`) на `172.17.0.1`. Нативный порт 9000 доступен
+через loopback и из контейнера Grafana (`172.28.0.10` → `172.17.0.1`).
 
 ### Docker и UFW
 
@@ -109,6 +109,10 @@ flowchart TD
 обновляет `Monitoring.CloudflareHits` с учётом семплирования и задержки событий.
 `SqlFunnel` сверяет UUID с завершёнными запросами из `system.query_log`. Пока запись
 не поступила, результат остаётся неподтверждённым.
+
+[wotmon-health](monitoring/health.sh) каждые пять минут читает SMART через `smartctl`
+из пакета `smartmontools`. Для NVMe дашборд Infrastructure показывает износ,
+число ошибок носителя и доступный резерв по каждому контроллеру.
 
 Конфиги [службы wotmon](monitoring/wotmon.service) лежат в `/etc/wotstat-monitoring`.
 Локальные `agent.json` (node, wan, password) и `hosts` задают имя узла, внешний интерфейс,

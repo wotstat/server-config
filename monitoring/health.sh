@@ -20,7 +20,14 @@ if command -v smartctl >/dev/null; then
         python3 -c '
 import json,sys
 d=json.load(sys.stdin)
-for name,value in (("smart_ok",d.get("smart_status",{}).get("passed")),("temperature_c",d.get("temperature",{}).get("current"))):
+nvme=d.get("nvme_smart_health_information_log",{})
+for name,value in (
+    ("smart_ok", d.get("smart_status",{}).get("passed")),
+    ("temperature_c", d.get("temperature",{}).get("current")),
+    ("nvme_percentage_used", nvme.get("percentage_used")),
+    ("nvme_media_errors", nvme.get("media_errors")),
+    ("nvme_available_spare", nvme.get("available_spare")),
+):
     if value is not None: print(json.dumps(dict(time=int(sys.argv[1]),name=name,label=sys.argv[2],value=int(value))))
 ' "$now" "${dev##*/}" <<<"$report" || continue
     done
