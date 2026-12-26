@@ -44,14 +44,25 @@ def command(*args, data=b"", timeout=30):
     )
 
 
+def signing_key(token):
+    # Retry only retrieval of GitHub's public key set, never a VM operation.
+    keys = jwt.PyJWKClient(ISSUER + "/.well-known/jwks", timeout=8)
+    for delay in (1, 3, 5, None):
+        try:
+            return keys.get_signing_key_from_jwt(token).key
+        except jwt.exceptions.PyJWKClientConnectionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
 def authorize(request):
     token = request["token"]
     key = request["key"]
     require(
         re.fullmatch(r"manual-[1-9][0-9]{0,19}-[1-9][0-9]{0,6}", key), "invalid_key"
     )
-    keys = jwt.PyJWKClient(ISSUER + "/.well-known/jwks", timeout=10)
-    public = keys.get_signing_key_from_jwt(token).key
+    public = signing_key(token)
     claims = jwt.decode(
         token,
         public,

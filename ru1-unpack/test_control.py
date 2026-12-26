@@ -34,6 +34,23 @@ class ControllerTests(unittest.TestCase):
         stack.enter_context(patch.object(c.jwt, "decode", return_value=self.claims))
         self.request = dict(op="create", key="manual-321-2", token="fixture")
 
+    def test_temporary_jwks_outage_retries_before_authorization(self):
+        lookup = c.jwt.PyJWKClient.return_value.get_signing_key_from_jwt
+        lookup.side_effect = [
+            c.jwt.exceptions.PyJWKClientConnectionError("timeout"),
+            lookup.return_value,
+        ]
+        with patch.object(c.time, "sleep") as pause:
+            self.assertEqual(c.authorize(self.request), "manual-321-2")
+            pause.assert_called_once_with(1)
+
+    def test_invalid_key_never_retried_or_accepted(self):
+        lookup = c.jwt.PyJWKClient.return_value.get_signing_key_from_jwt
+        lookup.side_effect = c.jwt.exceptions.PyJWKClientError("invalid key")
+        self.assertRaises(c.jwt.exceptions.PyJWKClientError, c.authorize, self.request)
+        self.assertEqual(lookup.call_count, 1)
+        c.jwt.decode.assert_not_called()
+
     def test_only_hosted_production_source(self):
         self.assertEqual(c.authorize(self.request), "manual-321-2")
         for field in (
