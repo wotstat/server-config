@@ -21,7 +21,7 @@
       <target dev="vda" bus="virtio"/>
       <iotune>
         <read_bytes_sec>209715200</read_bytes_sec>
-        <write_bytes_sec>125829120</write_bytes_sec>
+        <write_bytes_sec>50331648</write_bytes_sec>
       </iotune>
     </disk>
     <disk type="file" device="cdrom">
