@@ -2,6 +2,7 @@
 """Single-tenant libvirt controller. SSH may only invoke this file without arguments."""
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import jwt
 
+CACHE = Path("/var/cache/gup")
 ROOT = Path("/var/lib/libvirt/images/gup")
 CONFIG = Path("/etc/gup")
 SLOT = ROOT / "active"
@@ -224,6 +226,70 @@ def create(key, deadline):
         raise
 
 
+def cache_runner(version, digest):
+    """Refresh only the official public archive. Never unpack anything on RU1."""
+    require(
+        re.fullmatch(r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}", version), "runner_version"
+    )
+    require(re.fullmatch("[0-9a-f]{64}", digest), "runner_digest")
+    CACHE.mkdir(mode=0o700, exist_ok=True)
+    target = CACHE / "runner.tar.gz"
+
+    def matches(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest() == digest
+
+    if target.exists() and matches(target):
+        return
+    temp = CACHE / "runner.partial"
+    try:
+        command(
+            "curl",
+            "--fail",
+            "--silent",
+            "--location",
+            "--proto",
+            "=https",
+            "--max-filesize",
+            "536870912",
+            "--limit-rate",
+            "30M",
+            "--connect-timeout",
+            "8",
+            "--max-time",
+            "50",
+            "--output",
+            temp,
+            f"https://github.com/actions/runner/releases/download/v{version}/actions-runner-linux-x64-{version}.tar.gz",
+            timeout=55,
+        )
+        require(matches(temp), "runner_digest")
+        temp.replace(target)
+    except (OSError, subprocess.SubprocessError):
+        # The guest can still download the selected version directly.
+        pass
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def send_tools(ssh):
+    for name in ("runner.tar.gz", "ffdec.zip"):
+        archive = CACHE / name
+        if archive.is_file():
+            with archive.open("rb") as stream:
+                subprocess.run(
+                    [
+                        *ssh,
+                        f"umask 022; cat > /opt/{name}.partial && mv /opt/{name}.partial /opt/{name}",
+                    ],
+                    stdin=stream,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=True,
+                    timeout=30,
+                )
+
+
 def bootstrap(state, payload):
     private = SLOT / "identity"
     ssh = [
@@ -252,6 +318,7 @@ def bootstrap(state, payload):
     with locked():
         require(inspect() == state, "expired")
         try:
+            send_tools(ssh)
             command(*ssh, "bash -se", data=payload.encode(), timeout=45)
         finally:
             private.unlink(missing_ok=True)
@@ -273,6 +340,8 @@ def operate(request, key):
         require(op == "create", "operation")
         require(state is None, "busy")
         state = create(key, int(request["deadline"]))
+    if "runner_version" in request:
+        cache_runner(request["runner_version"], request["runner_digest"])
     bootstrap(state, request["bootstrap"])
     return "created"
 

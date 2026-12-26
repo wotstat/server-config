@@ -15,7 +15,9 @@ class ControllerTests(unittest.TestCase):
         self.addCleanup(stack.close)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         stack.enter_context(
-            patch.multiple(c, ROOT=root, CONFIG=root, SLOT=root / "active")
+            patch.multiple(
+                c, ROOT=root, CONFIG=root, SLOT=root / "active", CACHE=root / "cache"
+            )
         )
         (root / "repo-id").write_text("123")
         stack.enter_context(patch.object(c.jwt, "PyJWKClient"))
@@ -100,6 +102,22 @@ class ControllerTests(unittest.TestCase):
                 c.Refused, c.remove, dict(key="manual-321-2", uuid="expected")
             )
             run.assert_called_once_with("virsh", "domuuid", "gup-manual-321-2")
+
+    def test_runner_cache_requires_official_digest(self):
+        with patch.object(c, "command") as download:
+            c.CACHE.mkdir()
+            target = c.CACHE / "runner.tar.gz"
+            target.write_bytes(b"fixture")
+            digest = c.hashlib.sha256(b"fixture").hexdigest()
+            c.cache_runner("2.3.4", digest)
+            self.assertRaises(c.Refused, c.cache_runner, "../2.3.4", digest)
+            download.assert_not_called()
+            download.side_effect = lambda *a, **kw: (
+                c.CACHE / "runner.partial"
+            ).write_bytes(b"wrong")
+            self.assertRaises(c.Refused, c.cache_runner, "2.3.5", "0" * 64)
+            self.assertEqual(target.read_bytes(), b"fixture")
+            self.assertFalse((c.CACHE / "runner.partial").exists())
 
     def test_expired_disk_is_removed(self):
         c.SLOT.mkdir()
