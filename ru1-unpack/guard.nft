@@ -1,0 +1,23 @@
+# Only traffic for this private bridge. Never flush the proxy ruleset.
+table inet gup_guard
+delete table inet gup_guard
+table inet gup_guard {
+  chain input {
+    type filter hook input priority -100; policy accept;
+    iifname "virbr-gup" ip saddr 192.168.244.2 ct state established,related accept
+    # Public HTTPS front end required by db.mtstat.info.
+    iifname "virbr-gup" ip saddr 192.168.244.2 ip daddr 84.38.185.243 tcp dport 443 accept
+    iifname "virbr-gup" drop
+  }
+  chain forward {
+    type filter hook forward priority -100; policy accept;
+    oifname "virbr-gup" ct state != { established, related } drop
+    iifname "virbr-gup" meta nfproto != ipv4 drop
+    iifname "virbr-gup" ip saddr != 192.168.244.2 drop
+    iifname "virbr-gup" oifname != "eth0" drop
+    iifname "virbr-gup" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3, 65.108.133.114, 185.221.199.41, 84.38.185.0/24 } drop
+    iifname "virbr-gup" ip daddr { 1.1.1.1, 8.8.8.8 } udp dport 53 accept
+    iifname "virbr-gup" tcp dport { 53, 80, 443 } accept
+    iifname "virbr-gup" drop
+  }
+}

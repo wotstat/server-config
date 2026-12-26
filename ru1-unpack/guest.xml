@@ -1,0 +1,43 @@
+<domain type="kvm">
+  <name>gup-{key}</name>
+  <uuid>{uuid}</uuid>
+  <memory unit="GiB">24</memory>
+  <vcpu placement="static" cpuset="2-5,8-11">8</vcpu>
+  <cputune>
+    <emulatorpin cpuset="2-5,8-11"/>
+    <shares>512</shares>
+  </cputune>
+  <cpu mode="host-passthrough"><topology sockets="1" cores="4" threads="2"/></cpu>
+  <os><type arch="x86_64" machine="pc">hvm</type><boot dev="hd"/></os>
+  <features><acpi/><apic/></features>
+  <clock offset="utc"/>
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>destroy</on_reboot>
+  <on_crash>destroy</on_crash>
+  <devices>
+    <disk type="file" device="disk">
+      <driver name="qemu" type="qcow2" cache="none" discard="unmap"/>
+      <source file="{path}/root.qcow2"/>
+      <target dev="vda" bus="virtio"/>
+      <iotune>
+        <read_bytes_sec>209715200</read_bytes_sec>
+        <write_bytes_sec>125829120</write_bytes_sec>
+      </iotune>
+    </disk>
+    <disk type="file" device="cdrom">
+      <driver name="qemu" type="raw"/>
+      <source file="{path}/seed.iso"/>
+      <target dev="hda" bus="ide"/>
+      <readonly/>
+    </disk>
+    <interface type="network">
+      <source network="gup"/>
+      <mac address="52:54:00:ab:44:02"/>
+      <model type="virtio"/>
+      <bandwidth><inbound average="61035"/><outbound average="18310"/></bandwidth>
+    </interface>
+    <console type="pty"/>
+    <memballoon model="none"/>
+    <rng model="virtio"><backend model="random">/dev/urandom</backend></rng>
+  </devices>
+</domain>

@@ -1,0 +1,8 @@
+[Unit]
+Description=Enforce unpack VM lifetime and host free-space reserve
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=15s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Isolate the unpack guest network
+After=ufw.service
+Before=libvirtd.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/gup/guard.nft
+[Install]
+WantedBy=multi-user.target

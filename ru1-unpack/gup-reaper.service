@@ -1,0 +1,7 @@
+[Unit]
+Description=Reclaim expired or interrupted unpack guests
+After=libvirtd.service
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/gup-control reap
+TimeoutStartSec=90
