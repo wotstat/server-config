@@ -172,6 +172,18 @@ def create(key, deadline):
             "    ssh_authorized_keys:\n      - "
             + public
             + "\ndisable_root: false\nssh_pwauth: false\n"
+            + """apt:
+  preserve_sources_list: false
+  primary:
+    - arches: [default]
+      uri: https://ru.archive.ubuntu.com/ubuntu/
+  security:
+    - arches: [default]
+      uri: https://ru.archive.ubuntu.com/ubuntu/
+  conf: |
+    Acquire::Retries "3";
+    Acquire::https::Timeout "25";
+"""
         )
         command(
             "cloud-localds",
